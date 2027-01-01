@@ -163,6 +163,31 @@ describe.each(engines)('tables $name', (engineConfig) => {
       + '| Value 1 | Value 2 | Value 3 |',
     )
   })
+  // GFM has no `rowspan`. Without an empty cell for a covered column, each
+  // later value in the row moves one column to the left.
+  it.each([
+    ['a covered first column', '<table><tr><th>Group</th><th>Item</th><th>Price</th></tr><tr><td rowspan="2">A</td><td>a1</td><td>1</td></tr><tr><td>a2</td><td>2</td></tr><tr><td>B</td><td>b1</td><td>3</td></tr></table>', '| Group | Item | Price |\n| --- | --- | --- |\n| A | a1 | 1 |\n| | a2 | 2 |\n| B | b1 | 3 |'],
+    ['a covered middle block', '<table><tr><th>a</th><th>b</th><th>c</th><th>d</th></tr><tr><td>1</td><td rowspan="2" colspan="2">x</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>', '| a | b | c | d |\n| --- | --- | --- | --- |\n| 1 | x | | 2 |\n| 3 | | | 4 |'],
+    ['a header cell over two rows', '<table><tr><th rowspan="2">k</th><th colspan="2">v</th></tr><tr><th>x</th><th>y</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>', '| k | v | |\n| --- | --- | --- |\n| | x | y |\n| 1 | 2 | 3 |'],
+    ['the end of a row group', '<table><thead><tr><th rowspan="3">a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>', '| a | b |\n| --- | --- |\n| 1 | 2 |'],
+    ['rowspan 0', '<table><tr><th>a</th><th>b</th></tr><tr><td rowspan="0">1</td><td>2</td></tr><tr><td>3</td></tr></table>', '| a | b |\n| --- | --- |\n| 1 | 2 |\n| | 3 |'],
+    ['no column left', '<table><tr><th>a</th><th>b</th></tr><tr><td rowspan="2">1</td><td rowspan="2">2</td></tr><tr><td>3</td></tr></table>', '| a | b |\n| --- | --- |\n| 1 | 2 |\n| | 3 |'],
+  ])('keeps values in their column with rowspan: %s', async (_name, html, expected) => {
+    const engine = await resolveEngine(engineConfig.engine)
+    expect(htmlToMarkdown(html, { engine })).toBe(expected)
+
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const char of html)
+          controller.enqueue(new TextEncoder().encode(char))
+        controller.close()
+      },
+    })
+    let streamed = ''
+    for await (const chunk of streamHtmlToMarkdown(stream, { engine }))
+      streamed += chunk
+    expect(streamed).toBe(expected)
+  })
   it('handles large tables without stack overflow', async () => {
     const engine = await resolveEngine(engineConfig.engine)
     const cols = 10

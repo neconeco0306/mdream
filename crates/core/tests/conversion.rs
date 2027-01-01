@@ -7339,6 +7339,38 @@ fn colspan_widens_the_delimiter_row() {
 }
 
 #[test]
+fn rowspan_keeps_later_values_in_their_column() {
+  for (html, expected) in [
+    (
+      "<table><tr><th>Group</th><th>Item</th><th>Price</th></tr><tr><td rowspan=\"2\">A</td><td>a1</td><td>1</td></tr><tr><td>a2</td><td>2</td></tr><tr><td>B</td><td>b1</td><td>3</td></tr></table>",
+      "| Group | Item | Price |\n| --- | --- | --- |\n| A | a1 | 1 |\n| | a2 | 2 |\n| B | b1 | 3 |",
+    ),
+    (
+      "<table><tr><th>a</th><th>b</th><th>c</th><th>d</th></tr><tr><td>1</td><td rowspan=\"2\" colspan=\"2\">x</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>",
+      "| a | b | c | d |\n| --- | --- | --- | --- |\n| 1 | x | | 2 |\n| 3 | | | 4 |",
+    ),
+    (
+      "<table><tr><th rowspan=\"2\">k</th><th colspan=\"2\">v</th></tr><tr><th>x</th><th>y</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>",
+      "| k | v | |\n| --- | --- | --- |\n| | x | y |\n| 1 | 2 | 3 |",
+    ),
+    (
+      "<table><thead><tr><th rowspan=\"3\">a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
+      "| a | b |\n| --- | --- |\n| 1 | 2 |",
+    ),
+    (
+      "<table><tr><th>a</th><th>b</th></tr><tr><td rowspan=\"0\">1</td><td>2</td></tr><tr><td>3</td></tr></table>",
+      "| a | b |\n| --- | --- |\n| 1 | 2 |\n| | 3 |",
+    ),
+    (
+      "<table><tr><th>a</th><th>b</th></tr><tr><td rowspan=\"2\">1</td><td rowspan=\"2\">2</td></tr><tr><td>3</td></tr></table>",
+      "| a | b |\n| --- | --- |\n| 1 | 2 |\n| | 3 |",
+    ),
+  ] {
+    assert_eq!(convert(html), expected, "{html}");
+  }
+}
+
+#[test]
 fn abrupt_and_bang_terminated_comments_do_not_swallow_the_document() {
   // `<!-->`, `<!--->` and `--!>` all end a comment. Scanning for `-->` alone
   // left them open, so the scan ran to end of chunk, reported the tag
