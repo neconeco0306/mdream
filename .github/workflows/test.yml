@@ -5,9 +5,7 @@ permissions:
 
 on:
   push:
-    branches:
-      - main
-      - 1.x
+    branches: ['try/**']
     paths-ignore:
       - '**/*.md'
   # Every base, so stacked pull requests are tested too.
