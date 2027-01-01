@@ -2694,6 +2694,7 @@ impl ConvertState {
           if self.depth_map[TAG_TABLE as usize] <= 1 {
             self.table_rendered_table = false;
             self.table_header_cells = 0;
+            self.table_row_spans.clear();
           }
           self.table_column_alignments.clear();
         } else if tag_id == Some(TAG_TR) {
@@ -2704,6 +2705,11 @@ impl ConvertState {
           // built-in handler, so it keeps the empty-row deferral too; only an
           // explicit-output override takes over the row's own edges.
           if self.depth_map[TAG_TABLE as usize] <= 1 && !self.in_table_cell() {
+            self.table_row = self.table_row.saturating_add(1);
+            // A `rowspan` ends with its `<thead>`, `<tbody>` or `<tfoot>`.
+            if node.index == 0 {
+              self.table_row_spans.clear();
+            }
             self.table_row_opener_pending = !plain_text!(self)
               && !self.table_rendered_table
               && override_config.is_none_or(|ov| ov.enter.is_none() && ov.exit.is_none());
@@ -2727,6 +2733,21 @@ impl ConvertState {
               || self.table_column_alignments.len() <= self.table_current_row_cells)
           {
             self.table_column_alignments.push(align_val);
+          }
+        }
+        if matches!(tag_id, Some(TAG_TH | TAG_TD)) && self.depth_map[TAG_TABLE as usize] <= 1 {
+          // The last column is never stepped over, or the cell would land past
+          // the delimiter row's width, where GFM discards it.
+          self.table_covered_cells = 0;
+          while self.table_current_row_cells + 1 < self.table_header_cells
+            && self.table_covered_cells < usize::from(MAX_CELL_SPAN)
+            && self
+              .table_row_spans
+              .get(self.table_current_row_cells)
+              .is_some_and(|&end| end > self.table_row)
+          {
+            self.table_current_row_cells += 1;
+            self.table_covered_cells += 1;
           }
         }
       }
@@ -3745,6 +3766,14 @@ impl ConvertState {
           .saturating_sub(self.table_current_row_cells);
         let span = want.min(u8::try_from(room).unwrap_or(u8::MAX));
         self.truncated |= span != want;
+        if !plain_text!(self) && let Some(rows) = Self::row_span(node) {
+          let start = self.table_current_row_cells;
+          let end = start + usize::from(span);
+          if self.table_row_spans.len() < end {
+            self.table_row_spans.resize(end, 0);
+          }
+          self.table_row_spans[start..end].fill(self.table_row.saturating_add(rows));
+        }
         self.table_current_row_cells += usize::from(span);
         span
       } else {
@@ -7749,7 +7778,16 @@ impl ConvertState {
             "<td>"
           }));
         }
-        if node.index == 0 {
+        if self.table_covered_cells > 0 {
+          // GFM has no `rowspan`: a covered column is written as an empty cell,
+          // or every value after it moves one column to the left.
+          let covered = self.table_covered_cells;
+          Some(Cow::Owned(if node.index == 0 {
+            "| ".repeat(covered)
+          } else {
+            format!("{} | ", " |".repeat(covered))
+          }))
+        } else if node.index == 0 {
           Some(Cow::Borrowed(""))
         } else if self.table_current_row_cells >= self.table_column_cap {
           // Past the cap the delimiter row cannot promise this column, so GFM
@@ -9183,6 +9221,17 @@ impl ConvertState {
       .and_then(|value| parse_bounded_u32(value, u8::MAX.into()))
       .unwrap_or(1) as u8)
       .clamp(1, MAX_CELL_SPAN)
+  }
+
+  /// How many rows a cell occupies, when more than its own. `rowspan="0"` is the
+  /// rest of the row group.
+  #[inline]
+  fn row_span(node: &ElementNode) -> Option<u32> {
+    match parse_bounded_u32(node.attributes.get_bit(ATTR_ROWSPAN)?, MAX_ROW_SPAN)? {
+      0 => Some(u32::MAX),
+      1 => None,
+      rows => Some(rows),
+    }
   }
 
   fn span_filler(span: u8) -> Option<Cow<'static, str>> {

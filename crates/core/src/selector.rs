@@ -11,7 +11,7 @@ pub(crate) enum ParsedSelectorList {
 
 /// Attribute bits a filter selector reads. A class selector needs `class`;
 /// an id or attribute selector can read any attribute, so it asks for `ATTR_ALL`.
-pub(crate) fn selector_attr_bits(selector: &ParsedSelector) -> u16 {
+pub(crate) fn selector_attr_bits(selector: &ParsedSelector) -> u32 {
   match selector {
     ParsedSelector::Tag(_) => ATTR_NONE,
     ParsedSelector::Class(_) => ATTR_CLASS,
@@ -22,7 +22,7 @@ pub(crate) fn selector_attr_bits(selector: &ParsedSelector) -> u16 {
   }
 }
 
-pub(crate) fn selector_list_attr_bits(list: &ParsedSelectorList) -> u16 {
+pub(crate) fn selector_list_attr_bits(list: &ParsedSelectorList) -> u32 {
   match list {
     ParsedSelectorList::Single(selector) => selector_attr_bits(selector),
     ParsedSelectorList::Multiple(selectors) => {

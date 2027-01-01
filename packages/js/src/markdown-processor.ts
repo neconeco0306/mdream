@@ -108,6 +108,10 @@ export interface MarkdownState {
   /** Table processing state - specialized for Markdown tables */
   tableRenderedTable?: boolean
   tableCurrentRowCells?: number
+  /** Top-level rows seen so far. */
+  tableRow?: number
+  /** Per column, the first row a `rowspan` from an earlier row no longer covers. */
+  tableRowSpans?: number[]
   /** A built-in row writes its opener only when its first cell enters. */
   tableRowOpenerPending?: boolean
   tableColumnAlignments?: string[]
@@ -2007,6 +2011,8 @@ export function createMarkdownProcessor<T>(options: EngineOptions = {}, createSt
     // A row or cell with no <table> ancestor still writes a table, as in Rust.
     tableRenderedTable: false,
     tableCurrentRowCells: 0,
+    tableRow: 0,
+    tableRowSpans: undefined,
     tableColumnAlignments: [],
     tableHeaderCells: 0,
     preFencePending: false,

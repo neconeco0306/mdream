@@ -503,12 +503,29 @@ export function rowMarker(state: HandlerContext['state']): string {
 }
 
 const MAX_CELL_SPAN = 64
+// Tallest `rowspan` honored, as in HTML.
+const MAX_ROW_SPAN = 65534
 
 // GFM has no `colspan`: a spanned cell is written as its content followed by empty
 // cells, or the delimiter row is too narrow and GFM drops every cell past it.
 function cellEnter(node: HandlerContext['node'], state: HandlerContext['state']): string {
   if (state.tableRowOpenerPending) {
     return ''
+  }
+  const spans = state.tableRowSpans
+  if (spans) {
+    // GFM has no `rowspan`: a covered column is written as an empty cell, or
+    // every value after it moves one column to the left. The last column is
+    // never stepped over, or the cell would land past the delimiter row's width.
+    const last = (state.tableHeaderCells || 0) - 1
+    const start = state.tableCurrentRowCells!
+    let column = start
+    while (column < last && column - start < MAX_CELL_SPAN && spans[column]! > state.tableRow!)
+      column++
+    if (column > start) {
+      state.tableCurrentRowCells = column
+      return node.index === 0 ? '| '.repeat(column - start) : `${' |'.repeat(column - start)} | `
+    }
   }
   if (node.index === 0)
     return ''
@@ -521,6 +538,17 @@ function cellEnter(node: HandlerContext['node'], state: HandlerContext['state'])
 function cellExit(node: HandlerContext['node'], state: HandlerContext['state']): string | undefined {
   const parsedSpan = parseUnsignedInteger((node as { attributes?: Record<string, string> }).attributes?.colspan)
   const span = parsedSpan && parsedSpan < 256 ? Math.min(parsedSpan, MAX_CELL_SPAN) : 1
+  const rows = parseUnsignedInteger((node as { attributes?: Record<string, string> }).attributes?.rowspan)
+  if (rows !== undefined && rows !== 1 && rows <= MAX_ROW_SPAN) {
+    // `rowspan="0"` is the rest of the row group.
+    const end = rows === 0 ? Infinity : state.tableRow! + rows
+    const spans = state.tableRowSpans ||= []
+    const start = state.tableCurrentRowCells!
+    while (spans.length < start)
+      spans.push(0)
+    for (let column = start; column < start + span; column++)
+      spans[column] = end
+  }
   state.tableCurrentRowCells! += span
   return span > 1 ? ' |'.repeat(span - 1) : undefined
 }
@@ -981,6 +1009,7 @@ export const tagHandlers: Record<number, TagHandler> = {
       }
       if ((state.depthMap?.[TAG_TABLE] || 0) <= 1) {
         state.tableRenderedTable = false
+        state.tableRowSpans = undefined
       }
       // Initialize table state
       state.tableColumnAlignments = []
@@ -1014,6 +1043,10 @@ export const tagHandlers: Record<number, TagHandler> = {
         return '<tr>'
       }
       state.tableCurrentRowCells = 0
+      state.tableRow = (state.tableRow || 0) + 1
+      // A `rowspan` ends with its `<thead>`, `<tbody>` or `<tfoot>`.
+      if (node.index === 0)
+        state.tableRowSpans = undefined
       state.tableRowOpenerPending = !state.tableRenderedTable
         && !node.tagHandler?.literalEnter && !node.tagHandler?.literalExit
       if (state.tableRowOpenerPending)

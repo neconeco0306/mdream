@@ -4,7 +4,7 @@ use crate::entities::decode_html_attribute_entities_into;
 /// One attribute: a known name interned to its bit, or an owned lowercase name.
 #[derive(Debug, Clone)]
 pub(crate) struct Attr {
-  bit: u16,
+  bit: u32,
   /// `Some` only when `bit == ATTR_NONE`; a known name comes back from the bit.
   name: Option<Box<str>>,
   value: String,
@@ -34,7 +34,7 @@ const _: () = assert!(size_of::<Attributes>() == 24);
 const _: () = assert!(size_of::<ElementNode>() == 64);
 
 /// Marks a retired attribute slot; never a stored bit.
-const FREE_SLOT: u16 = u16::MAX - 1;
+const FREE_SLOT: u32 = u32::MAX - 1;
 
 /// Value buffers larger than this are released, not kept for reuse.
 const RETAINED_VALUE_CAPACITY: usize = 64;
@@ -66,7 +66,7 @@ impl Attributes {
   }
 
   #[inline]
-  pub fn get_bit(&self, bit: u16) -> Option<&str> {
+  pub fn get_bit(&self, bit: u32) -> Option<&str> {
     self
       .locate_bit(bit)
       .ok()
@@ -92,13 +92,13 @@ impl Attributes {
   }
 
   #[inline]
-  pub fn contains_bit(&self, bit: u16) -> bool {
+  pub fn contains_bit(&self, bit: u32) -> bool {
     self.get_bit(bit).is_some()
   }
 
   /// The live slot for `bit`, or the slot a new attribute takes.
   #[inline]
-  fn locate_bit(&self, bit: u16) -> Result<usize, usize> {
+  fn locate_bit(&self, bit: u32) -> Result<usize, usize> {
     for (index, attr) in self.inner.iter().enumerate() {
       if attr.bit == FREE_SLOT {
         return Err(index);
@@ -124,7 +124,7 @@ impl Attributes {
 
   /// Store a known attribute by bit. The first occurrence wins, as in HTML.
   #[cfg(test)]
-  pub fn insert_known(&mut self, bit: u16, value: Option<&str>) {
+  pub fn insert_known(&mut self, bit: u32, value: Option<&str>) {
     if let Some(index) = self.vacant_bit(bit) {
       self.insert_known_at(index, bit, value);
     }
@@ -132,14 +132,14 @@ impl Attributes {
 
   /// The slot a new `bit` attribute takes, or `None` when one is stored.
   #[inline]
-  pub(crate) fn vacant_bit(&self, bit: u16) -> Option<usize> {
+  pub(crate) fn vacant_bit(&self, bit: u32) -> Option<usize> {
     debug_assert!(bit != ATTR_NONE, "a known attribute has a bit");
     self.locate_bit(bit).err()
   }
 
   /// Store a known attribute in the slot [`Self::vacant_bit`] returned.
   #[inline]
-  pub(crate) fn insert_known_at(&mut self, index: usize, bit: u16, value: Option<&str>) {
+  pub(crate) fn insert_known_at(&mut self, index: usize, bit: u32, value: Option<&str>) {
     let slot = self.claim_slot(index);
     slot.bit = bit;
     write_attribute_value(&mut slot.value, value);
@@ -445,7 +445,7 @@ pub(crate) struct TagHandler {
   pub excludes_text_nodes: bool,
   /// `ATTR_*` bitmask of the attribute names this tag's rendering reads.
   /// Anything outside it is skipped instead of lowercased, decoded, and stored.
-  pub wanted_attrs: u16,
+  pub wanted_attrs: u32,
 }
 
 // Internal config types (distinct from NAPI types in lib.rs)

@@ -679,6 +679,8 @@ const RAW_HTML_MAX_INDENT: u8 = 3;
 
 /// Widest `colspan` honored.
 const MAX_CELL_SPAN: u8 = 64;
+/// Tallest `rowspan` honored, as in HTML.
+const MAX_ROW_SPAN: u32 = 65_534;
 
 /// Largest `<ol start>` CommonMark can express: an ordered marker is at most
 /// nine digits, so anything wider stops being a list marker at all.
@@ -1009,7 +1011,7 @@ pub struct ConvertState {
   has_filter: bool,
   /// Attribute bits the filter reads (`style`, `hidden`, and `class` for class
   /// selectors); merged into every element's attribute mask.
-  filter_attr_bits: u16,
+  filter_attr_bits: u32,
   pub has_extraction: bool,
   /// Isolate-main, frontmatter or extraction is on: close_node runs its plugin tail.
   close_plugin_work: bool,
@@ -1028,7 +1030,7 @@ pub struct ConvertState {
   /// Attribute bits every element captures on top of its handler's: the filter
   /// and Tailwind bits, or `ATTR_ALL` when `attrs_force_all`. Set once at setup
   /// so the per-tag mask is one OR.
-  attr_extra_mask: u16,
+  attr_extra_mask: u32,
 
   // Plugin tracking
   isolate_main_found: bool,
@@ -1060,6 +1062,12 @@ pub struct ConvertState {
   /// header. A zero-column delimiter row does not exist in GFM.
   table_row_opener_pending: bool,
   table_current_row_cells: usize,
+  /// Top-level `<tr>`s seen, and per column the first row a `rowspan` from an
+  /// earlier row no longer covers.
+  table_row: u32,
+  table_row_spans: Vec<u32>,
+  /// Covered columns the cell being entered stepped over.
+  table_covered_cells: usize,
   /// A raw-HTML region (`<details>`, `<dl>`, …) stops being raw at the first
   /// blank line: CommonMark ends an HTML block there and reads what follows as
   /// Markdown, so text past one needs escaping. The scan resumes from
@@ -1457,7 +1465,7 @@ impl ConvertState {
     override_fast_ok: bool = false,
     li_slot_free: bool = true,
     attrs_force_all: bool = false,
-    attr_extra_mask: u16 = ATTR_NONE,
+    attr_extra_mask: u32 = ATTR_NONE,
   );
   /// Whether this conversion writes Markdown. A build with exactly one format
   /// folds the check to a constant, so the other renderers drop out.
@@ -1595,6 +1603,9 @@ impl ConvertState {
       table_rendered_table: false,
       table_row_opener_pending: false,
       table_current_row_cells: 0,
+      table_row: 0,
+      table_row_spans: Vec::new(),
+      table_covered_cells: 0,
       raw_html_markdown: false,
       raw_html_scanned_to: 0,
       line_start: 0,

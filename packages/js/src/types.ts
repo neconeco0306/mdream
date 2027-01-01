@@ -347,6 +347,10 @@ export interface MdreamRuntimeState extends Partial<MdreamProcessingState>, Plug
   /** Table processing state - specialized for Markdown tables */
   tableRenderedTable?: boolean
   tableCurrentRowCells?: number
+  /** Top-level rows seen so far. */
+  tableRow?: number
+  /** Per column, the first row a `rowspan` from an earlier row no longer covers. */
+  tableRowSpans?: number[]
   /** A built-in row waits for its first cell before writing its opener. */
   tableRowOpenerPending?: boolean
   tableColumnAlignments?: string[]

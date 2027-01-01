@@ -1196,7 +1196,7 @@ impl ConvertState {
   /// The attributes this tag's handler asks for, or all of them when a plugin
   /// reads attributes the handlers do not.
   #[inline]
-  pub(crate) fn attr_mask(&self, tag_handler: Option<&crate::types::TagHandler>) -> u16 {
+  pub(crate) fn attr_mask(&self, tag_handler: Option<&crate::types::TagHandler>) -> u32 {
     // `attr_extra_mask` is `ATTR_ALL` when every attribute is wanted, and that
     // absorbs the handler's bits, so no branch is needed here.
     tag_handler.map_or(ATTR_NONE, |h| h.wanted_attrs) | self.attr_extra_mask()

@@ -197,13 +197,13 @@ static TAG_HANDLERS: [Option<TagHandler>; MAX_TAG_ID] = {
   });
   t[TAG_TH as usize] = Some(TagHandler {
     collapses_inner_white_space: true,
-    wanted_attrs: ATTR_ALIGN | ATTR_COLSPAN,
+    wanted_attrs: ATTR_ALIGN | ATTR_COLSPAN | ATTR_ROWSPAN,
     spacing: Some(NO_SPACING),
     ..NONE
   });
   t[TAG_TD as usize] = Some(TagHandler {
     collapses_inner_white_space: true,
-    wanted_attrs: ATTR_COLSPAN,
+    wanted_attrs: ATTR_COLSPAN | ATTR_ROWSPAN,
     spacing: Some(NO_SPACING),
     ..NONE
   });

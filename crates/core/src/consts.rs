@@ -254,33 +254,34 @@ pub const MAX_BUILTIN_TAG_NAME: usize = {
 /// Attribute bitmask: which attribute names a tag's rendering actually reads.
 /// Each stored value costs an owned `String`, the dominant allocation during
 /// parsing, yet a built-in tag reads at most three.
-pub const ATTR_NONE: u16 = 0;
-pub const ATTR_HREF: u16 = 1 << 0;
-pub const ATTR_TITLE: u16 = 1 << 1;
-pub const ATTR_ARIA_LABEL: u16 = 1 << 2;
-pub const ATTR_SRC: u16 = 1 << 3;
-pub const ATTR_ALT: u16 = 1 << 4;
-pub const ATTR_CLASS: u16 = 1 << 5;
-pub const ATTR_ALIGN: u16 = 1 << 6;
-pub const ATTR_NAME: u16 = 1 << 7;
-pub const ATTR_PROPERTY: u16 = 1 << 8;
-pub const ATTR_CONTENT: u16 = 1 << 9;
-pub const ATTR_START: u16 = 1 << 10;
-pub const ATTR_COLSPAN: u16 = 1 << 11;
-pub const ATTR_DATA_LANGUAGE: u16 = 1 << 12;
-pub const ATTR_DATA_LANG: u16 = 1 << 13;
+pub const ATTR_NONE: u32 = 0;
+pub const ATTR_HREF: u32 = 1 << 0;
+pub const ATTR_TITLE: u32 = 1 << 1;
+pub const ATTR_ARIA_LABEL: u32 = 1 << 2;
+pub const ATTR_SRC: u32 = 1 << 3;
+pub const ATTR_ALT: u32 = 1 << 4;
+pub const ATTR_CLASS: u32 = 1 << 5;
+pub const ATTR_ALIGN: u32 = 1 << 6;
+pub const ATTR_NAME: u32 = 1 << 7;
+pub const ATTR_PROPERTY: u32 = 1 << 8;
+pub const ATTR_CONTENT: u32 = 1 << 9;
+pub const ATTR_START: u32 = 1 << 10;
+pub const ATTR_COLSPAN: u32 = 1 << 11;
+pub const ATTR_DATA_LANGUAGE: u32 = 1 << 12;
+pub const ATTR_DATA_LANG: u32 = 1 << 13;
 /// `style`, read by the filter's `display:none` / `visibility:hidden` check.
-pub const ATTR_STYLE: u16 = 1 << 14;
+pub const ATTR_STYLE: u32 = 1 << 14;
 /// `hidden`, read by the filter's hidden-element check.
-pub const ATTR_HIDDEN: u16 = 1 << 15;
+pub const ATTR_HIDDEN: u32 = 1 << 15;
+pub const ATTR_ROWSPAN: u32 = 1 << 16;
 /// Every attribute, including names with no bit. A mask built from known bits
-/// reaches it only by naming all sixteen, which no mask does; doing so would
+/// reaches it only by naming every bit, which no mask does; doing so would
 /// keep extra names, never drop one.
-pub const ATTR_ALL: u16 = u16::MAX;
+pub const ATTR_ALL: u32 = u32::MAX;
 
 /// Reverse of [`attr_bit`], for re-serialisation and extraction output.
 #[inline]
-pub(crate) const fn attr_name(bit: u16) -> &'static str {
+pub(crate) const fn attr_name(bit: u32) -> &'static str {
   match bit {
     ATTR_HREF => "href",
     ATTR_TITLE => "title",
@@ -294,6 +295,7 @@ pub(crate) const fn attr_name(bit: u16) -> &'static str {
     ATTR_CONTENT => "content",
     ATTR_START => "start",
     ATTR_COLSPAN => "colspan",
+    ATTR_ROWSPAN => "rowspan",
     ATTR_DATA_LANGUAGE => "data-language",
     ATTR_DATA_LANG => "data-lang",
     ATTR_STYLE => "style",
@@ -307,7 +309,7 @@ pub(crate) const fn attr_name(bit: u16) -> &'static str {
 /// retaining a name.
 pub(crate) const MAX_WANTED_ATTR_NAME: usize = {
   let mut max = 0;
-  let mut bit: u16 = 1;
+  let mut bit: u32 = 1;
   while bit != 0 {
     let len = attr_name(bit).len();
     if len > max {
@@ -345,7 +347,7 @@ const fn literal_word(literal: &[u8]) -> u64 {
 
 /// Case-insensitive, length-first. Names that fit a word compare as one.
 #[inline]
-pub(crate) fn attr_bit(name: &[u8]) -> u16 {
+pub(crate) fn attr_bit(name: &[u8]) -> u32 {
   const ALT: u64 = literal_word(b"alt");
   const SRC: u64 = literal_word(b"src");
   const HREF: u64 = literal_word(b"href");
@@ -356,6 +358,7 @@ pub(crate) fn attr_bit(name: &[u8]) -> u16 {
   const START: u64 = literal_word(b"start");
   const CONTENT: u64 = literal_word(b"content");
   const COLSPAN: u64 = literal_word(b"colspan");
+  const ROWSPAN: u64 = literal_word(b"rowspan");
   const PROPERTY: u64 = literal_word(b"property");
   const STYLE: u64 = literal_word(b"style");
   const HIDDEN: u64 = literal_word(b"hidden");
@@ -373,6 +376,7 @@ pub(crate) fn attr_bit(name: &[u8]) -> u16 {
       (6, HIDDEN) => ATTR_HIDDEN,
       (7, CONTENT) => ATTR_CONTENT,
       (7, COLSPAN) => ATTR_COLSPAN,
+      (7, ROWSPAN) => ATTR_ROWSPAN,
       (8, PROPERTY) => ATTR_PROPERTY,
       _ => ATTR_NONE,
     },
@@ -695,8 +699,8 @@ mod attr_bit_tests {
   use super::*;
 
   /// The byte-wise definition `attr_bit` must keep matching.
-  fn reference(name: &[u8]) -> u16 {
-    const KNOWN: &[(&[u8], u16)] = &[
+  fn reference(name: &[u8]) -> u32 {
+    const KNOWN: &[(&[u8], u32)] = &[
       (b"alt", ATTR_ALT),
       (b"src", ATTR_SRC),
       (b"href", ATTR_HREF),
@@ -707,6 +711,7 @@ mod attr_bit_tests {
       (b"start", ATTR_START),
       (b"content", ATTR_CONTENT),
       (b"colspan", ATTR_COLSPAN),
+      (b"rowspan", ATTR_ROWSPAN),
       (b"property", ATTR_PROPERTY),
       (b"data-lang", ATTR_DATA_LANG),
       (b"aria-label", ATTR_ARIA_LABEL),
@@ -736,6 +741,7 @@ mod attr_bit_tests {
       b"start",
       b"content",
       b"colspan",
+      b"rowspan",
       b"property",
       b"data-lang",
       b"aria-label",

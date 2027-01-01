@@ -565,7 +565,7 @@ pub(crate) fn process_tag_attributes(
   html_chunk: &str,
   position: usize,
   self_closing: bool,
-  attr_mask: u16,
+  attr_mask: u32,
   budget: AttrBudget,
   out: &mut Attributes,
 ) -> TagScan {
@@ -680,7 +680,7 @@ fn find_quote(hay: &[u8], quote: u8) -> Option<usize> {
 fn walk_extracted_attributes(
   html_chunk: &str,
   from: usize,
-  mask: u16,
+  mask: u32,
   budget: &mut AttrBudget,
   result: &mut Attributes,
 ) -> PlainWalk {
@@ -781,7 +781,7 @@ fn scan_tag<const EXTRACT: bool>(
   html_chunk: &str,
   position: usize,
   self_closing: bool,
-  attr_mask: u16,
+  attr_mask: u32,
   budget: AttrBudget,
   out: &mut Attributes,
 ) -> TagScan {
@@ -927,7 +927,7 @@ fn scan_tag<const EXTRACT: bool>(
 #[inline]
 fn push_attr(
   result: &mut Attributes,
-  mask: u16,
+  mask: u32,
   budget: &mut AttrBudget,
   raw: &str,
   value: Option<&str>,
@@ -956,7 +956,7 @@ fn push_attr(
 /// Attribute extraction fed one byte at a time by the tag scan. Offsets index
 /// the chunk itself, so nothing is allocated until a wanted attribute is whole.
 struct AttrScan<'a> {
-  mask: u16,
+  mask: u32,
   budget: AttrBudget,
   result: &'a mut Attributes,
   state: State,
@@ -1040,7 +1040,7 @@ impl State {
 
 impl<'a> AttrScan<'a> {
   #[inline]
-  fn new(mask: u16, budget: AttrBudget, result: &'a mut Attributes) -> Self {
+  fn new(mask: u32, budget: AttrBudget, result: &'a mut Attributes) -> Self {
     result.clear();
     // A filtered mask keeps at most three names, so skip the eager reservation.
     if mask == ATTR_ALL {
@@ -1211,7 +1211,7 @@ impl TagCarry {
 
   /// Whether the in-flight attribute, whose name is complete, is retained.
   #[inline]
-  fn wanted(&self, mask: u16) -> bool {
+  fn wanted(&self, mask: u32) -> bool {
     !self.dropped && (mask == ATTR_ALL || mask & attr_bit(self.name.as_bytes()) != 0)
   }
 
@@ -1225,7 +1225,7 @@ impl TagCarry {
   /// `ATTR_ALL` keeps every name, so names are charged there; a filtered mask
   /// cannot want a name longer than its longest bit, so that one is dropped
   /// unread and costs no budget.
-  fn push_name(&mut self, mask: u16, text: &str) {
+  fn push_name(&mut self, mask: u32, text: &str) {
     if mask == ATTR_NONE || self.dropped || text.is_empty() {
       return;
     }
@@ -1259,7 +1259,7 @@ impl TagCarry {
     }
   }
 
-  fn push_value(&mut self, mask: u16, text: &str) {
+  fn push_value(&mut self, mask: u32, text: &str) {
     if text.is_empty() || !self.wanted(mask) {
       return;
     }
@@ -1275,7 +1275,7 @@ impl TagCarry {
     self.value.push_str(text);
   }
 
-  fn emit(&mut self, mask: u16, out: &mut Attributes, with_value: bool) {
+  fn emit(&mut self, mask: u32, out: &mut Attributes, with_value: bool) {
     if !self.dropped && !self.name.is_empty() {
       let value = if with_value {
         Some(self.value.as_str())
@@ -1288,7 +1288,7 @@ impl TagCarry {
   }
 
   /// Take the attribute still open when the tag ended.
-  fn finish(&mut self, mask: u16, out: &mut Attributes) {
+  fn finish(&mut self, mask: u32, out: &mut Attributes) {
     match self.state {
       State::Name | State::AfterName | State::BeforeValue => self.emit(mask, out, false),
       State::UnquotedValue | State::Quoted(_) => self.emit(mask, out, true),
@@ -1299,7 +1299,7 @@ impl TagCarry {
 
   /// Consume the name run starting at `from`, whose first byte is known not to
   /// end it. Runs stop on ASCII delimiters, so every slice is char-aligned.
-  fn run_name(&mut self, mask: u16, chunk: &str, from: usize) -> usize {
+  fn run_name(&mut self, mask: u32, chunk: &str, from: usize) -> usize {
     let bytes = chunk.as_bytes();
     let mut end = from + 1;
     while end < bytes.len() && !ends_name(bytes[end]) {
@@ -1310,7 +1310,7 @@ impl TagCarry {
   }
 
   /// Consume the unquoted-value run starting at `from`.
-  fn run_value(&mut self, mask: u16, chunk: &str, from: usize) -> usize {
+  fn run_value(&mut self, mask: u32, chunk: &str, from: usize) -> usize {
     let bytes = chunk.as_bytes();
     let mut end = from + 1;
     while end < bytes.len() && !ends_unquoted_value(bytes[end]) {
@@ -1364,7 +1364,7 @@ impl TagResume {
 pub(crate) fn resume_tag_attributes(
   html_chunk: &str,
   self_closing: bool,
-  mask: u16,
+  mask: u32,
   carry: &mut TagCarry,
   out: &mut Attributes,
 ) -> TagResume {
@@ -1484,13 +1484,13 @@ pub(crate) fn resume_tag_attributes(
 /// Attributes of a bare region, for tests that write input as it appears
 /// inside `<…>`.
 #[cfg(test)]
-pub(crate) fn parse_attributes(attr_str: &str, mask: u16) -> Attributes {
+pub(crate) fn parse_attributes(attr_str: &str, mask: u32) -> Attributes {
   scan_attrs(&format!("{attr_str}>"), 0, mask).2
 }
 
 /// [`process_tag_attributes`] owning its capture buffer, for one-tag tests.
 #[cfg(test)]
-fn scan_attrs(html: &str, position: usize, mask: u16) -> (bool, usize, Attributes, bool) {
+fn scan_attrs(html: &str, position: usize, mask: u32) -> (bool, usize, Attributes, bool) {
   let mut attrs = Attributes::new();
   let scan = process_tag_attributes(html, position, false, mask, AttrBudget::new(0), &mut attrs);
   (scan.complete, scan.new_position, attrs, scan.self_closing)
@@ -1731,7 +1731,7 @@ mod tests {
     }
   }
 
-  fn assert_extraction_matches(html: &str, mask: u16, attrs: &mut Attributes) {
+  fn assert_extraction_matches(html: &str, mask: u32, attrs: &mut Attributes) {
     let (mut want, want_end) = spec_tokenize(html);
     if mask != ATTR_ALL {
       want.retain(|(name, _)| mask & attr_bit(name.as_bytes()) != 0);
@@ -1787,7 +1787,7 @@ mod tests {
 
   /// [`assert_extraction_matches`] with the tag cut at `splits`, each later
   /// chunk resumed from the carry of the one before.
-  fn assert_resumed_extraction_matches(html: &str, splits: &[usize], mask: u16) {
+  fn assert_resumed_extraction_matches(html: &str, splits: &[usize], mask: u32) {
     let (mut want, want_end) = spec_tokenize(html);
     if mask != ATTR_ALL {
       want.retain(|(name, _)| mask & attr_bit(name.as_bytes()) != 0);
@@ -1911,7 +1911,7 @@ mod tests {
   /// retained past the bound and silently truncated.
   #[test]
   fn every_masked_name_round_trips_within_the_retention_bound() {
-    let mut bit: u16 = 1;
+    let mut bit: u32 = 1;
     while bit != 0 {
       let name = attr_name(bit);
       if !name.is_empty() {
